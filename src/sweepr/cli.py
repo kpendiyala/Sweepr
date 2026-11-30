@@ -1,4 +1,4 @@
-"""Command line: the `supervise run`, `supervise sweep` and `supervise history` commands."""
+"""Command line: the `supervise run`, `sweep`, `history` and `dashboard` commands."""
 
 import argparse
 import json
@@ -14,7 +14,8 @@ from sweepr.sweep import SweepFileError, describe_run, load_sweep, run_sweep
 EXAMPLES = """examples:
   supervise run -- python examples/flaky_train.py --fail-mode crash
   supervise sweep examples/sweep.yaml
-  supervise history"""
+  supervise history
+  supervise dashboard"""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -54,6 +55,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     history.add_argument("sweep_id", nargs="?", type=int, help="a sweep id from the list")
     history.add_argument("--runs-dir", default="runs", help="the folder holding sweepr.db")
+
+    dashboard = commands.add_parser(
+        "dashboard",
+        help="serve the web dashboard and its read-only API",
+        description="Serve the run history at http://127.0.0.1:PORT. Needs the optional "
+        'install: pip install -e ".[dashboard]".',
+    )
+    dashboard.add_argument("--runs-dir", default="runs", help="the folder holding sweepr.db")
+    dashboard.add_argument("--port", type=int, default=8000)
+    dashboard.add_argument(
+        "--page-dir", default="dashboard/dist", help="the built page (npm run build)"
+    )
     return parser
 
 
@@ -84,6 +97,8 @@ def main(argv: list[str] | None = None) -> int:
             return sweep_command(args, stamp)
         if args.command == "history":
             return history_command(args)
+        if args.command == "dashboard":
+            return dashboard_command(args)
         if not command:
             parser.error("give the training command after --")
         result = run_attempt(
@@ -158,6 +173,28 @@ def history_command(args) -> int:
                 print(f"{row['name']}  {status:<16} {row['attempts']} attempt(s)  {params}")
     finally:
         db.close()
+    return 0
+
+
+def dashboard_command(args) -> int:
+    # Imported here, not at the top, so the other commands work without FastAPI installed.
+    try:
+        import uvicorn
+
+        from sweepr.api import create_app
+    except ImportError:
+        print('supervise dashboard: needs FastAPI: pip install -e ".[dashboard]"', file=sys.stderr)
+        return 2
+    if not Path(args.page_dir).is_dir():
+        print(
+            f"[sweepr] no page at {args.page_dir}; serving the API only. "
+            "Build the page with: cd dashboard; npm install; npm run build",
+            file=sys.stderr,
+        )
+    app = create_app(database_path(args.runs_dir), args.page_dir)
+    print(f"[sweepr] dashboard at http://127.0.0.1:{args.port}", file=sys.stderr)
+    # 127.0.0.1: only this computer can open it. There is no login, so don't expose it.
+    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 

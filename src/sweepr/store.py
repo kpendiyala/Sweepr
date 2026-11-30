@@ -184,3 +184,23 @@ def list_runs(db: sqlite3.Connection, sweep_id: int) -> list[sqlite3.Row]:
         """,
         (sweep_id,),
     ).fetchall()
+
+
+def get_sweep(db: sqlite3.Connection, sweep_id: int) -> sqlite3.Row | None:
+    """One sweep's own row, or None if there is no sweep with that id."""
+    return db.execute("SELECT * FROM sweeps WHERE id = ?", (sweep_id,)).fetchone()
+
+
+def list_attempts(db: sqlite3.Connection, sweep_id: int) -> list[sqlite3.Row]:
+    """Every attempt of every run in one sweep, in order, each labeled with its run's name."""
+    return db.execute(
+        """
+        SELECT runs.name AS run, attempts.number, attempts.failure, attempts.reason,
+               attempts.exit_code, attempts.last_step, attempts.duration_s, attempts.command
+        FROM attempts
+        JOIN runs ON runs.id = attempts.run_id
+        WHERE runs.sweep_id = ?
+        ORDER BY runs.name, attempts.number
+        """,
+        (sweep_id,),
+    ).fetchall()

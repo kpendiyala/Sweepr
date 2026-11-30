@@ -1,0 +1,22 @@
+# The recovery benchmark: 30 runs with failures injected on purpose.
+#   supervise sweep benchmark/benchmark.yaml
+#   python benchmark/report.py
+#
+# The mix: 10 failure cases x 3 levels of flakiness = 30 runs (about 2 minutes).
+#   fail_mode     none 2, oom 2, crash 2, hang 1, nan 2, bug 1
+#   fail_attempts how many attempts in a row a crash or hang hits: 1 and 2 can recover
+#                 within max_attempts 3; 3 can't, so those runs show retries running out.
+# On macOS or Linux, change .venv/Scripts/python.exe to .venv/bin/python.
+command: >-
+  .venv/Scripts/python.exe examples/flaky_train.py
+  --fail-mode {fail_mode} --fail-attempts {fail_attempts} --batch-size {batch_size}
+  --steps 60 --step-time 0.02 --fail-step 30 --ckpt-every 10
+  --ckpt-dir {run_dir}/ckpt
+
+grid:
+  fail_mode: [none, none, oom, oom, crash, crash, hang, nan, nan, bug]
+  fail_attempts: [1, 2, 3]
+  batch_size: [64]   # flaky_train.py "runs out of memory" above 32
+
+max_attempts: 3
+hang_timeout: 3
